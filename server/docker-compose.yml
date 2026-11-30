@@ -34,6 +34,9 @@ services:
       SYNC_CHUNK_WRITES: "false"
       MOTD: "§6KLADNASH IMMORTAL §8v:2§r\n§5Lovely❣ §6☀§r Vanilla+§8  v:26.3"
 
+      MODS: |
+        https://github.com/emerald-rain/mc-death-firework/releases/latest/download/death-firework.jar
+        https://github.com/emerald-rain/mc-minecart-boost/releases/latest/download/minecart-boost.jar
       MODRINTH_PROJECTS: |
         fabric-api:0.165.0+26.3
         lithium:mc26.3-0.26.3-fabric

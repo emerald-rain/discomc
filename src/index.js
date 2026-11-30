@@ -9,6 +9,7 @@ import compose from "../server/docker-compose.yml";
 
 const LABEL = "app=discomc"; // Hetzner label of our server
 const DOMAIN = "mc.knash.party";
+const BUCKET = "mc-world"; // R2 bucket behind the WORLD binding
 const BACKUPS = "backups/";
 const KEEP = 5; // backups to keep
 const STOP_TIMEOUT = 15 * 60e3;
@@ -67,6 +68,11 @@ export default {
     // Button on the panel.
     if (interaction.type === 3) {
       const id = interaction.data.custom_id;
+      // Backup: private reply with a download link, the panel is not touched.
+      if (id === "backup") {
+        const data = await backupReply(env).catch((e) => ({ content: `Error: ${e.message}` }));
+        return Response.json({ type: 4, data: { ...data, flags: 64 } });
+      }
       ctx.waitUntil(
         del(env, NOTE)
           .then(() => actions[id]?.(env, { origin }))
@@ -144,6 +150,17 @@ async function pick(env) {
   );
   if (!found) throw new Error("No free server: cx23 (hel1, nbg1, fsn1) and cpx12 (hel1) are all unavailable.");
   return found;
+}
+
+// Latest backup as a temporary R2 link (the file is too big for a Discord attachment).
+async function backupReply(env) {
+  const b = latest(await listAll(env.WORLD, BACKUPS));
+  if (!b) return { content: "No saves yet." };
+  const url = await presign(env, b.key, 3600);
+  return {
+    content: `Latest save: ${utc(b.uploaded)}, ${size(b.size)}. The link works for 1 hour.`,
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: "Download", url }] }],
+  };
 }
 
 // --- Stop handling ----------------------------------------------------------
@@ -260,7 +277,7 @@ async function view(env) {
 
   if (!s) {
     state = "offline";
-    buttons = [button(`Wake up ${NAME}`, E.wakeup, 3, "start"), map, link("Backup", E.backup, `https://${DOMAIN}`)];
+    buttons = [button(`Wake up ${NAME}`, E.wakeup, 3, "start"), map, button("Backup", E.backup, 2, backups[0] && "backup")];
   } else if (s.status === "off" && !pending) fail("Server is off, no new backup in R2. Server kept.");
   else if (pending || vm === "saving" || vm === "saved") {
     state = "stopping";
@@ -293,7 +310,7 @@ const text = (content) => ({ type: 10, content });
 // A button without an action (custom_id) is drawn disabled.
 const button = (label, emoji, style, custom_id) =>
   ({ type: 2, style, label, emoji, custom_id: custom_id ?? label, disabled: !custom_id });
-// Link buttons are disabled for now (live map and backup download are not built yet).
+// Link buttons are disabled for now (the live map is not built yet).
 const link = (label, emoji, url) => ({ type: 2, style: 5, label, emoji, url, disabled: true });
 const pad = (s, n) => s.padEnd(n, "\u00a0"); // no-break spaces are not collapsed
 const utc = (ms) => new Date(ms).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*/, "$3.$2.$1 $4 UTC");
@@ -333,6 +350,42 @@ async function setDns(env, ip) {
   const id = result[0]?.id;
   await api(id ? `${base}/${id}` : base, auth, { method: id ? "PUT" : "POST", body: record });
 }
+
+// Presigned GET URL for an R2 object (AWS SigV4, query string auth).
+async function presign(env, key, seconds) {
+  const host = `${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+  const path = `/${BUCKET}/${key.split("/").map(enc).join("/")}`;
+  const time = new Date().toISOString().replace(/[-:]|\.\d+/g, ""); // 20261130T120000Z
+  const day = time.slice(0, 8);
+  const scope = `${day}/auto/s3/aws4_request`;
+  const file = `world-${key.split("/").pop().replace(/:/g, "-")}`; // no ":" in file names on Windows
+  const query = Object.entries({
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${env.R2_ACCESS_KEY_ID}/${scope}`,
+    "X-Amz-Date": time,
+    "X-Amz-Expires": String(seconds),
+    "X-Amz-SignedHeaders": "host",
+    "response-content-disposition": `attachment; filename=${file}`,
+  })
+    .map(([k, v]) => `${enc(k)}=${enc(v)}`)
+    .sort()
+    .join("&");
+  const request = ["GET", path, query, `host:${host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(request));
+  const toSign = ["AWS4-HMAC-SHA256", time, scope, toHex(digest)].join("\n");
+  let k = new TextEncoder().encode(`AWS4${env.R2_SECRET_ACCESS_KEY}`);
+  for (const part of [day, "auto", "s3", "aws4_request", toSign]) k = await hmac(k, part);
+  return `https://${host}${path}?${query}&X-Amz-Signature=${toHex(k)}`;
+}
+
+async function hmac(key, msg) {
+  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+}
+
+// RFC 3986 encoding, as SigV4 wants it.
+const enc = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 async function listAll(bucket, prefix) {
   const out = [];

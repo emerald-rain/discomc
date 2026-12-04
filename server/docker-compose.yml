@@ -13,6 +13,8 @@ services:
       TYPE: "FABRIC"
       VERSION: "26.3"
       MEMORY: "80%"
+      # Experimental: compact object headers (Java 25+, less heap), pre-touch heap at start
+      JVM_XX_OPTS: "-XX:+UseCompactObjectHeaders -XX:+AlwaysPreTouch"
       EULA: "TRUE"
 
       OPS: |
@@ -28,11 +30,18 @@ services:
       EXISTING_WHITELIST_FILE: "SYNCHRONIZE"
 
       DIFFICULTY: "hard"
-      VIEW_DISTANCE: "12"
-      SIMULATION_DISTANCE: "6"
+      VIEW_DISTANCE: "16"
+      SIMULATION_DISTANCE: "8"
       SPAWN_PROTECTION: "0"
       SYNC_CHUNK_WRITES: "false"
       MOTD: "§6KLADNASH IMMORTAL §8v:2§r\n§5Lovely❣ §6☀§r Vanilla+§8  v:26.3"
+
+      # Overworld ±3072 = 6 regions each way, nether ±384 (/8)
+      RCON_CMDS_STARTUP: |-
+        execute in minecraft:overworld run worldborder center 0 0
+        execute in minecraft:overworld run worldborder set 6144
+        execute in minecraft:the_nether run worldborder center 0 0
+        execute in minecraft:the_nether run worldborder set 768
 
       MODS: |
         https://github.com/emerald-rain/mc-death-firework/releases/latest/download/death-firework.jar

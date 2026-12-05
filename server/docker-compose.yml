@@ -47,9 +47,9 @@ services:
         https://github.com/emerald-rain/mc-death-firework/releases/latest/download/death-firework.jar
         https://github.com/emerald-rain/mc-minecart-boost/releases/latest/download/minecart-boost.jar
       MODRINTH_PROJECTS: |
-        fabric-api:0.165.0+26.3
-        lithium:mc26.3-0.26.3-fabric
+        fabric-api:0.168.0+26.3
+        lithium:mc26.3-0.26.4-fabric
         ferrite-core:9.0.0-fabric
-        chunky:1.5.3
+        chunky:1.5.66
         quickleafdecay:1.0.0
-        nocroptrample:1.6-26.3
+        nocroptrample:1.7-26.3
